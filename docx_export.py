@@ -10,6 +10,7 @@ PDF dihasilkan dengan mengonversi file Word yang sudah terisi lewat LibreOffice
 """
 
 import io
+import re
 import os
 import shutil
 import subprocess
@@ -69,13 +70,27 @@ def set_table_fixed_layout(table):
     layout.set(qn("w:type"), "fixed")
 
 
+# Karakter yang tidak sah di XML 1.0 (dokumen Word). Teks yang ditempel dari Word/PDF
+# kadang membawa karakter kontrol, mis. \x0b (Shift+Enter di Word) atau \x0c (page
+# break); lxml menolaknya dengan "All strings must be XML compatible" dan unduhan RPS
+# gagal. \x0b/\x0c/\r dijadikan baris baru, sisanya dibuang.
+_KARAKTER_TIDAK_SAH_XML = re.compile("[\x00-\x08\x0e-\x1f\ufffe\uffff\ud800-\udfff]")
+
+
+def bersihkan_teks_xml(text):
+    """Ubah teks apa pun menjadi string yang aman ditulis ke dokumen Word."""
+    text = "" if text is None else str(text)
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", "\n").replace("\x0c", "\n")
+    return _KARAKTER_TIDAK_SAH_XML.sub("", text)
+
+
 def set_paragraph_text(p, text):
     """Ganti isi SATU paragraf (bukan seluruh sel) dengan teks baru, sambil
     mempertahankan format 'mark' bawaan placeholder-nya. Dipisah dari
     set_cell_text() supaya bisa dipakai untuk sel QR di template baru yang
     punya 2 paragraf terpisah dalam satu sel (gambar QR di paragraf 1, nama
     di paragraf 2) tanpa saling menghapus."""
-    text = "" if text is None else str(text)
+    text = bersihkan_teks_xml(text)
 
     # Sel placeholder kosong di template biasanya sudah punya "format bawaan" (font,
     # ukuran, bold, dst) tersimpan di w:pPr/w:rPr paragrafnya - ini yang menentukan
